@@ -7,6 +7,9 @@ class Settings(BaseSettings):
 
     app_name: str = "Family Finance Tracker API"
     app_env: str = "development"
+    database_url: str = ""
+    neon_auth_base_url: str = ""
+    neon_auth_jwks_url: str = ""
     api_prefix: str = "/api/v1"
     cors_origins: list[str] = ["http://localhost:5173"]
 

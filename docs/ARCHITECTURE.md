@@ -34,4 +34,9 @@ Conflicts must not silently overwrite data:
 Authentication and backend authorisation are required before finance endpoints. Scope every query to server-verified membership. Use environment/secret manager for credentials. Production requires HTTPS, secure session settings, CSRF strategy, rate limiting, backups and audit logs.
 
 ## Current implementation
-Foundation only: FastAPI health/meta endpoints and React landing page. No authentication, database, finance endpoints, offline storage or production deployment yet.
+The deployed React client is a local-browser prototype. It stores profile/workspace data in localStorage and currently includes transaction CRUD, custom categories, overall/category/member budget limits, manual savings/investment assets, manual loan/debt records, bill reminders, CSV export and light/dark themes.
+
+The FastAPI backend remains a health/meta skeleton. There is no authentication, production database, financial API, server-side authorisation, online family sharing, multi-device sync, or IndexedDB offline queue. Local storage is not encrypted. The current deployment must not be used for sensitive real financial records.
+
+## Next implementation boundary
+Build the authenticated API and database before enabling cloud financial records. Add users/sessions, workspaces/memberships/invitations, accounts, transactions, budgets, assets, debts, recurrence rules, currency snapshots and audit records. Enforce workspace permissions on every endpoint and test cross-tenant isolation before connecting the client.

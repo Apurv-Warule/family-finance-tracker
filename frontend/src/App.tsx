@@ -157,9 +157,7 @@ export default function App() {
           <div className="breadcrumb">Workspace <span>/</span> <b>{workspace}</b></div>
           <div className="top-actions">
             <span className="local-pill"><i /> Local demo</span>
-            <select aria-label="Currency" className="currency-select" value={data.currency} onChange={(e) => setData((d) => ({ ...d, currency: e.target.value }))}>
-              <option value="INR">INR ₹</option><option value="USD">USD $</option><option value="EUR">EUR €</option><option value="GBP">GBP £</option>
-            </select>
+            <span className="currency-label">INR ₹</span>
             <button className="primary-btn top-add" onClick={() => setShowForm(true)}>＋ <span>Add transaction</span></button>
           </div>
         </header>

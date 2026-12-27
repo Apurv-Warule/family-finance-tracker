@@ -14,4 +14,5 @@ def test_health_endpoint_returns_ok() -> None:
 def test_api_metadata_endpoint() -> None:
     response = client.get("/api/v1/meta")
     assert response.status_code == 200
-    assert response.json()["version"] == "0.1.0"
+    assert response.json()["version"] == "0.2.0"
+    assert response.json()["service"] == "finnest-api"

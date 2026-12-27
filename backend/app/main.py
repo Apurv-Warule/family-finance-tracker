@@ -69,9 +69,14 @@ class InviteAccept(BaseModel):
 
 @app.get("/health")
 def health_check():
+    return {"status":"ok","service":"finnest-api"}
+
+@app.get("/ready")
+def readiness_check():
     try:
-        with db() as conn: conn.execute("SELECT 1")
-        return {"status":"ok","service":"finnest-api","database":"ok"}
+        with db() as conn:
+            conn.execute("SELECT 1")
+        return {"status":"ready","database":"ok"}
     except Exception:
         raise HTTPException(status_code=503,detail="Database unavailable") from None
 

@@ -19,7 +19,7 @@ const labels:Record<TxType,string>={expense:"Expense",income:"Income",transfer:"
 const nav=[["overview","Overview"],["transactions","Transactions"],["budgets","Budgets"],["assets","Savings & investments"],["loans","Loans & debts"],["bills","Bills & subscriptions"],["settings","Workspace settings"]] as const;
 export default function App(){
  const [store,setStore]=useState<Store>(read);
- const [spaceId,setSpaceId]=useState(()=>read().spaces[0]?.id||"");
+ const [spaceId,setSpaceId]=useState(()=>store.spaces[0]?.id||"");
  const [page,setPage]=useState("overview");
  const [modal,setModal]=useState<"tx"|"asset"|"debt"|"bill"|"space"|"profile"|"category"|null>(null);
  const [selected,setSelected]=useState<Tx|null>(null);
@@ -34,7 +34,7 @@ export default function App(){
  const [spaceForm,setSpaceForm]=useState({name:"",kind:"Family" as "Personal"|"Family"});
  const [profileForm,setProfileForm]=useState({name:"",email:""});
  const [categoryForm,setCategoryForm]=useState("");
- const space=store.spaces.find(s=>s.id===spaceId)||store.spaces[0];
+ const space=store.spaces.find(s=>s.id===spaceId)||store.spaces[0]||blankSpace("Personal","Personal");
  useEffect(()=>{localStorage.setItem(KEY,JSON.stringify(store));},[store]);
  useEffect(()=>{document.documentElement.dataset.theme=store.theme;},[store.theme]);
  const updateSpace=(fn:(s:Space)=>Space)=>setStore(v=>({...v,spaces:v.spaces.map(s=>s.id===space.id?fn(s):s)}));

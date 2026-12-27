@@ -1,6 +1,6 @@
 import { authClient } from "./auth";
 
-const API_BASE = "https://finnest-api-s6mv.onrender.com";
+const API_BASE = "https://finnest-api-live.onrender.com";
 
 export async function apiRequest(path: string, init: RequestInit = {}) {
   const tokenResult = await authClient.token();

@@ -15,6 +15,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from jwt import PyJWKClient
 from app.settings import settings
+from app.finance_routes import build_finance_router
 
 app = FastAPI(title="FinNest API", version="0.2.0", description="Authenticated personal and family finance workspace API.")
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=True,
@@ -195,3 +196,7 @@ def remove_member(workspace_id:UUID,member_id:str,user=Depends(current_user)):
             result=conn.execute("DELETE FROM finnest_memberships WHERE workspace_id=%s AND user_id=%s AND role='member'",(workspace_id,member_id))
             if result.rowcount==0: raise HTTPException(status_code=404,detail="Member not found")
     return {"removed":True}
+
+
+# Register normalized finance, budget, bill, and backup/restore endpoints.
+app.include_router(build_finance_router(db, current_user, require_member, require_owner))

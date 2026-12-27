@@ -2,7 +2,9 @@
 
 A free, open-source finance tracker for individuals and families.
 
-**Status: early development.** This repository currently establishes the product foundation. It is not production-ready and must not be used for real financial data yet.
+**Live prototype:** https://family-finance-tracker-t4d3.onrender.com
+
+This is an interactive frontend prototype, not the complete multi-user finance product. Transactions and budgets are stored only in the current browser using local storage. There is no login, cloud sync, family sharing, or production security. Do not enter sensitive or real financial information.
 
 ## Product principles
 - One human identity can access multiple financial workspaces.

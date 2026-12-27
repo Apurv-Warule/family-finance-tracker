@@ -1,55 +1,55 @@
-# Family Finance Tracker
+# FinNest — Personal & Family Finance Tracker
 
-A free, open-source finance tracker for individuals and families.
+A free, open-source finance tracker for personal and family workspaces.
 
-**Live prototype:** https://family-finance-tracker-t4d3.onrender.com
+**Live prototype:** https://family-finance-tracker-t4d3.onrender.com  
+**Source:** https://github.com/Apurv-Warule/family-finance-tracker
 
-This is an interactive frontend prototype, not the complete multi-user finance product. Transactions and budgets are stored only in the current browser using local storage. There is no login, cloud sync, family sharing, or production security. Do not enter sensitive or real financial information.
+## Current prototype features
 
-## Product principles
-- One human identity can access multiple financial workspaces.
-- Personal workspaces are private to their owner.
-- Family workspaces are shared with their members; the family owner controls administration.
-- Personal records never appear in a Family workspace automatically.
-- Online mode supports multi-device sync; offline mode uses a local cache and pending-change queue.
-- No advertisements, paid tiers, or sale of financial data.
+- Local profile setup (not verified cloud authentication)
+- Separate personal and family workspaces on one browser
+- Income, expenses, transfers, savings contributions, investment contributions and loan-outflow transactions
+- Customisable transaction categories, payment method, date, payer, member and notes
+- Transaction search, filters, detail view, edit/delete menu and CSV export
+- Overall, category and individual budget limits
+- Savings/investment balance tracking
+- Loan/debt tracking with outstanding balances
+- Bill and subscription reminders with paid/unpaid status
+- Light and dark themes
+- Browser-local persistence and responsive layout
 
-## Planned stack
-- Frontend: React + TypeScript + Vite
-- Backend: Python + FastAPI
-- Online database: PostgreSQL
-- Offline storage: IndexedDB and service worker
+## Important limitations
 
-Public multi-device synchronisation requires hosted infrastructure. Local-only workspaces will remain independent and will not sync unless a user explicitly opts into an online workspace.
+This is still a **local-first prototype**, not the complete public multi-user service.
 
-## Repository layout
-- `backend/` — FastAPI application
-- `frontend/` — React application
-- `docs/` — requirements, architecture and roadmap
+- Profile setup is local only. There is no real email/password authentication, verification, password reset or secure session.
+- Workspaces exist only in this browser. Family members cannot join remotely; invitations and share links are not implemented.
+- There is no production database or server-side financial API. Do not enter sensitive real financial data.
+- Local storage is not encrypted and does not sync between devices.
+- Bank/cash account reconciliation, automatic recurring transaction generation, exchange-rate snapshots, PDF export, full backup/restore and robust offline sync are not implemented.
+- Savings/investment balances and loan balances are manually maintained; this app does not connect to financial institutions or provide investment advice.
+
+The online product must not accept real financial data until authentication, server-side workspace authorisation, tenant isolation, database backups and security tests are implemented.
 
 ## Run locally
 
-Backend (Python 3.11+):
-```powershell
-cd backend
-py -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-uvicorn app.main:app --reload
-```
-API: http://127.0.0.1:8000
-
-Frontend (Node.js 20+):
-```powershell
+```bash
 cd frontend
 npm install
 npm run dev
 ```
 
-## Security warning
-Authentication, authorisation, tenant isolation, database persistence, offline sync, backups and production security are not implemented yet. Do not expose this skeleton publicly as a working finance service.
+Build:
 
-See [Product requirements](docs/PRODUCT_REQUIREMENTS.md), [Architecture](docs/ARCHITECTURE.md), and [Roadmap](docs/ROADMAP.md).
+```bash
+npm run build
+```
 
-## License
-MIT — see [LICENSE](LICENSE).
+## Product decisions and release gates
+
+- [Product requirements](docs/PRODUCT_REQUIREMENTS.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Release checklist](docs/RELEASE_CHECKLIST.md)
+
+MIT licensed. See [LICENSE](LICENSE).

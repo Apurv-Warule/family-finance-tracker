@@ -14,7 +14,7 @@ const money = (n:number,c="INR") => new Intl.NumberFormat("en-IN",{style:"curren
 const uid = () => crypto.randomUUID();
 function blankSpace(name:string,kind:"Personal"|"Family"):Space { return {id:uid(),name,kind,members:kind==="Personal"?["You"]:["You"],budget:kind==="Personal"?15000:60000,categoryBudgets:{},memberBudgets:{},currency:"INR",categories:[...defaults],transactions:[],assets:[],debts:[],bills:[]}; }
 function initial():Store { return {profile:null,spaces:[blankSpace("Personal","Personal")],theme:"light"}; }
-function read():Store { try { const v=localStorage.getItem(KEY); if(v){const parsed=JSON.parse(v) as Store; if(parsed.spaces?.length)return parsed;} } catch {} return initial(); }
+function read():Store { try { const v=localStorage.getItem(KEY); if(v){const parsed=JSON.parse(v) as Store; if(parsed.spaces?.length){parsed.spaces=parsed.spaces.map(s=>({...s,categoryBudgets:s.categoryBudgets||{},memberBudgets:s.memberBudgets||{},assets:s.assets||[],debts:s.debts||[],bills:s.bills||[],categories:s.categories||[...defaults],members:s.members||["You"]}));return parsed;}} } catch {} return initial(); }
 const labels:Record<TxType,string>={expense:"Expense",income:"Income",transfer:"Transfer",saving:"Savings contribution",investment:"Investment",loan:"Loan given"};
 const nav=[["overview","Overview"],["transactions","Transactions"],["budgets","Budgets"],["assets","Savings & investments"],["loans","Loans & debts"],["bills","Bills & subscriptions"],["settings","Workspace settings"]] as const;
 export default function App(){

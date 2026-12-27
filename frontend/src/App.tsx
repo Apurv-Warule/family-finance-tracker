@@ -21,7 +21,7 @@ function read(key=KEY, profile:{name:string;email:string}|null=null):Store { try
 const labels:Record<TxType,string>={expense:"Expense",income:"Income",transfer:"Transfer",saving:"Savings contribution",investment:"Investment",loan:"Loan given"};
 const nav=[["overview","Overview"],["transactions","Transactions"],["reports","Reports"],["budgets","Budgets"],["assets","Savings & investments"],["loans","Loans & debts"],["bills","Bills & subscriptions"],["settings","Workspace settings"]] as const;
 function FinanceApp({storageKey,user}:{storageKey:string;user:{name:string;email:string}}){
- const [store,setStore]=useState<Store>(()=>read(storageKey,user));
+ const [store,setStore]=useState<Store>(()=>{const saved=read(storageKey,user);saved.profile=user;return saved;});
  const [spaceId,setSpaceId]=useState(()=>store.spaces[0]?.id||"");
  const [page,setPage]=useState("overview");
  const [modal,setModal]=useState<"tx"|"asset"|"debt"|"bill"|"space"|"profile"|"category"|null>(null);

@@ -71,3 +71,7 @@ The API needs `DATABASE_URL`, `NEON_AUTH_BASE_URL`, `NEON_AUTH_JWKS_URL`, and `C
 - [Release checklist](docs/RELEASE_CHECKLIST.md)
 
 MIT licensed. See [LICENSE](LICENSE).
+
+## Monthly budget behaviour
+
+Each workspace keeps a separate overall budget for each selected month (`YYYY-MM`). A saved amount applies only to that month; existing workspaces retain their previous base budget as a fallback until a month is edited. Changing a budget does not create an income or expense transaction and does not alter net cash flow. Net cash flow is calculated from recorded income and outflows, independently of the budget limit.

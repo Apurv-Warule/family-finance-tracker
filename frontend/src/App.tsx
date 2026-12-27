@@ -1,204 +1,90 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
-type Kind = "expense" | "income";
-type Workspace = "Personal" | "Family";
-type Transaction = {
-  id: string;
-  title: string;
-  category: string;
-  amount: number;
-  kind: Kind;
-  date: string;
-  paidBy: string;
-  note: string;
-};
-type StoredData = { transactions: Transaction[]; budget: number; currency: string };
-
-const STORAGE_PREFIX = "fft-prototype-v1";
-const today = new Date().toISOString().slice(0, 10);
-const categories = ["Food", "Travel", "Shopping", "Bills", "Health", "Education", "Salary", "Other"];
-const money = (value: number, currency: string) =>
-  new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 0 }).format(value);
-
-function starterData(workspace: Workspace): StoredData {
-  const sample: Transaction[] = workspace === "Personal" ? [
-    { id: "p1", title: "Monthly pocket money", category: "Salary", amount: 8000, kind: "income", date: today, paidBy: "Me", note: "Sample entry" },
-    { id: "p2", title: "Lunch", category: "Food", amount: 180, kind: "expense", date: today, paidBy: "Me", note: "" },
-    { id: "p3", title: "Auto ride", category: "Travel", amount: 120, kind: "expense", date: today, paidBy: "Me", note: "" },
-    { id: "p4", title: "Internet recharge", category: "Bills", amount: 599, kind: "expense", date: today, paidBy: "Me", note: "" },
-  ] : [
-    { id: "f1", title: "Monthly contribution", category: "Salary", amount: 42000, kind: "income", date: today, paidBy: "Family", note: "Sample entry" },
-    { id: "f2", title: "Groceries", category: "Food", amount: 4200, kind: "expense", date: today, paidBy: "Parent", note: "" },
-    { id: "f3", title: "Electricity bill", category: "Bills", amount: 1850, kind: "expense", date: today, paidBy: "Parent", note: "" },
-    { id: "f4", title: "Fuel", category: "Travel", amount: 1600, kind: "expense", date: today, paidBy: "Me", note: "" },
-  ];
-  return { transactions: sample, budget: workspace === "Personal" ? 12000 : 55000, currency: "INR" };
+type TxType = "expense" | "income" | "transfer" | "saving" | "investment" | "loan";
+type Tx = { id: string; title: string; type: TxType; category: string; amount: number; date: string; paidBy: string; forWhom: string; method: string; note: string; };
+type Asset = { id: string; name: string; kind: "Savings" | "Investment"; amount: number; institution: string; note: string; };
+type Debt = { id: string; name: string; person: string; principal: number; outstanding: number; due: string; note: string; };
+type Bill = { id: string; name: string; amount: number; due: string; frequency: string; paid: boolean; };
+type Space = { id: string; name: string; kind: "Personal" | "Family"; members: string[]; budget: number; currency: string; categories: string[]; transactions: Tx[]; assets: Asset[]; debts: Debt[]; bills: Bill[]; };
+type Store = { profile: { name: string; email: string } | null; spaces: Space[]; theme: "light" | "dark"; };
+const KEY = "finnest-workspace-v2";
+const today = new Date().toISOString().slice(0,10);
+const defaults = ["Food","Groceries","Dining","Transport","Fuel","Shopping","Housing","Rent","Utilities","Electricity","Internet","Health","Education","Entertainment","Travel","Personal care","Salary","Freelance","Gift","Other"];
+const money = (n:number,c="INR") => new Intl.NumberFormat("en-IN",{style:"currency",currency:c,maximumFractionDigits:2}).format(n||0);
+const uid = () => crypto.randomUUID();
+function blankSpace(name:string,kind:"Personal"|"Family"):Space { return {id:uid(),name,kind,members:kind==="Personal"?["You"]:["You"],budget:kind==="Personal"?15000:60000,currency:"INR",categories:[...defaults],transactions:[],assets:[],debts:[],bills:[]}; }
+function initial():Store { return {profile:null,spaces:[blankSpace("Personal","Personal")],theme:"light"}; }
+function read():Store { try { const v=localStorage.getItem(KEY); if(v){const parsed=JSON.parse(v) as Store; if(parsed.spaces?.length)return parsed;} } catch {} return initial(); }
+const labels:Record<TxType,string>={expense:"Expense",income:"Income",transfer:"Transfer",saving:"Savings contribution",investment:"Investment",loan:"Loan given"};
+const nav=[["overview","Overview"],["transactions","Transactions"],["budgets","Budgets"],["assets","Savings & investments"],["loans","Loans & debts"],["bills","Bills & subscriptions"],["settings","Workspace settings"]] as const;
+export default function App(){
+ const [store,setStore]=useState<Store>(read);
+ const [spaceId,setSpaceId]=useState(()=>read().spaces[0]?.id||"");
+ const [page,setPage]=useState("overview");
+ const [modal,setModal]=useState<"tx"|"asset"|"debt"|"bill"|"space"|"profile"|"category"|null>(null);
+ const [selected,setSelected]=useState<Tx|null>(null);
+ const [editing,setEditing]=useState<Tx|null>(null);
+ const [search,setSearch]=useState("");
+ const [filter,setFilter]=useState("all");
+ const [toast,setToast]=useState("");
+ const [form,setForm]=useState({title:"",type:"expense" as TxType,category:"Food",amount:"",date:today,paidBy:"You",forWhom:"Household",method:"UPI",note:""});
+ const [assetForm,setAssetForm]=useState({name:"",kind:"Savings" as "Savings"|"Investment",amount:"",institution:"",note:""});
+ const [debtForm,setDebtForm]=useState({name:"",person:"",principal:"",outstanding:"",due:"",note:""});
+ const [billForm,setBillForm]=useState({name:"",amount:"",due:today,frequency:"Monthly"});
+ const [spaceForm,setSpaceForm]=useState({name:"",kind:"Family" as "Personal"|"Family"});
+ const [profileForm,setProfileForm]=useState({name:"",email:""});
+ const [categoryForm,setCategoryForm]=useState("");
+ const space=store.spaces.find(s=>s.id===spaceId)||store.spaces[0];
+ useEffect(()=>{localStorage.setItem(KEY,JSON.stringify(store));},[store]);
+ useEffect(()=>{document.documentElement.dataset.theme=store.theme;},[store.theme]);
+ const updateSpace=(fn:(s:Space)=>Space)=>setStore(v=>({...v,spaces:v.spaces.map(s=>s.id===space.id?fn(s):s)}));
+ const notify=(s:string)=>{setToast(s);window.setTimeout(()=>setToast(""),2200);};
+ const txs=space.transactions;
+ const month= today.slice(0,7);
+ const monthTx=txs.filter(t=>t.date.slice(0,7)===month);
+ const income=monthTx.filter(t=>t.type==="income").reduce((a,t)=>a+t.amount,0);
+ const expense=monthTx.filter(t=>t.type==="expense").reduce((a,t)=>a+t.amount,0);
+ const saved=monthTx.filter(t=>t.type==="saving").reduce((a,t)=>a+t.amount,0);
+ const invested=monthTx.filter(t=>t.type==="investment").reduce((a,t)=>a+t.amount,0);
+ const lent=monthTx.filter(t=>t.type==="loan").reduce((a,t)=>a+t.amount,0);
+ const balance=income-expense-saved-invested-lent;
+ const remaining=space.budget-expense;
+ const assetsTotal=space.assets.reduce((a,x)=>a+x.amount,0);
+ const debtTotal=space.debts.reduce((a,x)=>a+x.outstanding,0);
+ const visible=useMemo(()=>txs.filter(t=>(filter==="all"||t.type===filter)&&[t.title,t.category,t.paidBy,t.forWhom,t.note].join(" ").toLowerCase().includes(search.toLowerCase())).sort((a,b)=>b.date.localeCompare(a.date)),[txs,filter,search]);
+ function saveTx(e:FormEvent){e.preventDefault();const amount=Number(form.amount);if(!form.title.trim()||!Number.isFinite(amount)||amount<=0)return;const item:Tx={...form,id:editing?.id||uid(),title:form.title.trim(),amount};updateSpace(s=>({...s,transactions:editing?s.transactions.map(t=>t.id===editing.id?item:t):[item,...s.transactions]}));setModal(null);setEditing(null);notify(editing?"Transaction updated":"Transaction added");}
+ function openTx(t?:Tx){setEditing(t||null);setForm(t?{title:t.title,type:t.type,category:t.category,amount:String(t.amount),date:t.date,paidBy:t.paidBy,forWhom:t.forWhom,method:t.method,note:t.note}:{title:"",type:"expense",category:space.categories[0]||"Other",amount:"",date:today,paidBy:"You",forWhom:space.kind==="Family"?"Household":"Me",method:"UPI",note:""});setModal("tx");}
+ function addAsset(e:FormEvent){e.preventDefault();const n=Number(assetForm.amount);if(!assetForm.name.trim()||n<=0)return;updateSpace(s=>({...s,assets:[{...assetForm,id:uid(),amount:n},...s.assets]}));setAssetForm({name:"",kind:"Savings",amount:"",institution:"",note:""});setModal(null);notify("Asset added");}
+ function addDebt(e:FormEvent){e.preventDefault();const p=Number(debtForm.principal),o=Number(debtForm.outstanding);if(!debtForm.name.trim()||p<=0||o<0)return;updateSpace(s=>({...s,debts:[{...debtForm,id:uid(),principal:p,outstanding:o},...s.debts]}));setDebtForm({name:"",person:"",principal:"",outstanding:"",due:"",note:""});setModal(null);notify("Loan recorded");}
+ function addBill(e:FormEvent){e.preventDefault();const n=Number(billForm.amount);if(!billForm.name.trim()||n<=0)return;updateSpace(s=>({...s,bills:[{...billForm,id:uid(),amount:n,paid:false},...s.bills]}));setBillForm({name:"",amount:"",due:today,frequency:"Monthly"});setModal(null);notify("Reminder added");}
+ function addSpace(e:FormEvent){e.preventDefault();if(!spaceForm.name.trim())return;const s=blankSpace(spaceForm.name.trim(),spaceForm.kind);setStore(v=>({...v,spaces:[...v.spaces,s]}));setSpaceId(s.id);setPage("overview");setModal(null);notify("Workspace created on this device");}
+ function exportCsv(){const rows=[["Date","Description","Type","Category","Amount","Currency","Paid by","For","Payment method","Note"],...txs.map(t=>[t.date,t.title,t.type,t.category,String(t.amount),space.currency,t.paidBy,t.forWhom,t.method,t.note])];const csv=rows.map(r=>r.map(x=>'"'+String(x).replaceAll('"','""')+'"').join(",")).join("\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download=space.name.toLowerCase().replaceAll(" ","-")+"-transactions.csv";a.click();URL.revokeObjectURL(a.href);}
+ if(!store.profile)return <div className="welcome"><div className="welcome-card"><div className="logo">f</div><p className="eyebrow">YOUR MONEY, IN ONE PLACE</p><h1>Welcome to FinNest.</h1><p>Create your local profile to start organising personal and family finances. This demo stores data only in this browser.</p><form onSubmit={e=>{e.preventDefault();if(profileForm.name.trim()&&profileForm.email.includes("@"))setStore(v=>({...v,profile:profileForm}));}}><label>Your name<input required value={profileForm.name} onChange={e=>setProfileForm(v=>({...v,name:e.target.value}))} placeholder="Your name"/></label><label>Email address<input required type="email" value={profileForm.email} onChange={e=>setProfileForm(v=>({...v,email:e.target.value}))} placeholder="you@example.com"/></label><button className="primary full">Create local profile</button></form><small>No password is collected here. This is not cloud sign-in or account recovery.</small></div></div>;
+ return <div className="app-shell">
+ <aside className="sidebar"><a className="brand" href="#" onClick={e=>{e.preventDefault();setPage("overview")}}><span className="logo">f</span><b>fin<span>nest</span></b></a><div className="side-label">WORKSPACES</div>{store.spaces.map(s=><button key={s.id} className={"space-choice "+(s.id===space.id?"active":"")} onClick={()=>{setSpaceId(s.id);setPage("overview")}}><span className="space-avatar">{s.kind==="Family"?"⌂":"◉"}</span><span><b>{s.name}</b><small>{s.kind==="Family"?"Shared workspace":"Private workspace"}</small></span></button>)}<button className="add-space" onClick={()=>{setSpaceForm({name:"",kind:"Family"});setModal("space")}}>＋ Create workspace</button><div className="side-label section-label">FINANCES</div><nav>{nav.map(([id,label])=><button key={id} className={page===id?"current":""} onClick={()=>setPage(id)}><span>{({"overview":"◫","transactions":"↕","budgets":"◎","assets":"◈","loans":"↗","bills":"◷","settings":"⚙"} as Record<string,string>)[id]}</span>{label}</button>)}</nav><div className="side-bottom"><div className="privacy-card"><b>Private by default</b><small>Saved in this browser. Not synced or shared online.</small></div><button className="profile-button" onClick={()=>{setProfileForm(store.profile||{name:"",email:""});setModal("profile")}}><span className="profile-avatar">{store.profile.name.slice(0,1).toUpperCase()}</span><span><b>{store.profile.name}</b><small>Local profile</small></span><span className="more">•••</span></button></div></aside>
+ <main className="main-area"><header className="topbar"><div><span className="muted">Workspace</span><span className="slash">/</span><b>{space.name}</b></div><div className="top-controls"><span className="local-status"><i/> LOCAL MODE</span><button className="theme-toggle" title="Toggle dark mode" onClick={()=>setStore(v=>({...v,theme:v.theme==="dark"?"light":"dark"}))}>{store.theme==="dark"?"☀":"☾"}</button><button className="primary" onClick={()=>openTx()}>＋ Add transaction</button></div></header>
+ <div className="content"><div className="notice"><b>Local prototype</b><span> This workspace is stored on this device only. Online login, secure multi-device sync and real family invitations are not connected yet.</span></div>
+ <div className="heading-row"><div><p className="eyebrow">{space.kind==="Family"?"HOUSEHOLD FINANCES":"PERSONAL FINANCES"}</p><h1>{page==="overview"?"Your money, clearly.":nav.find(x=>x[0]===page)?.[1]}</h1><p className="subheading">{page==="overview"?"A calm view of what came in, went out, and what you're building.": "Manage "+(nav.find(x=>x[0]===page)?.[1].toLowerCase()||"your finances")+" in "+space.name+"."}</p></div><div className="date-pill">{new Date().toLocaleDateString("en-IN",{month:"long",year:"numeric"})}</div></div>
+ {page==="overview"&&<><section className="metric-grid"><Metric label="Net cash flow" value={money(balance,space.currency)} detail="Income less spending & allocations" tone="green"/><Metric label="Income this month" value={money(income,space.currency)} detail="Money received" tone="blue"/><Metric label="Expenses this month" value={money(expense,space.currency)} detail="Everyday spending" tone="rose"/><Metric label="Budget remaining" value={money(remaining,space.currency)} detail={Math.round(expense/Math.max(1,space.budget)*100)+"% of budget used"} tone="violet"/></section><section className="metric-grid secondary-metrics"><Metric label="Savings & investments" value={money(assetsTotal+saved+invested,space.currency)} detail={space.assets.length+" tracked assets"} tone="blue"/><Metric label="Outstanding loans" value={money(debtTotal,space.currency)} detail={space.debts.length+" loan records"} tone="amber"/><Metric label="Upcoming bills" value={String(space.bills.filter(b=>!b.paid).length)} detail="Unpaid reminders" tone="violet"/></section><section className="two-col"><article className="panel"><div className="panel-title"><div><h2>Spending by category</h2><p>Current month · expenses only</p></div><button className="link-btn" onClick={()=>setPage("transactions")}>All transactions ↗</button></div>{space.categories.filter(c=>c!=="Salary").map(c=>({c,n:monthTx.filter(t=>t.type==="expense"&&t.category===c).reduce((a,t)=>a+t.amount,0)})).filter(x=>x.n>0).sort((a,b)=>b.n-a.n).slice(0,7).map(x=><div className="bar-row" key={x.c}><span>{x.c}</span><div className="bar"><i style={{width:Math.max(3,x.n/Math.max(1,expense)*100)+"%"}}/></div><b>{money(x.n,space.currency)}</b></div>)}{expense===0&&<Empty text="No expenses this month. Add your first transaction."/>}</article><article className="panel"><div className="panel-title"><div><h2>Monthly budget</h2><p>Overall workspace limit</p></div><button className="link-btn" onClick={()=>setPage("budgets")}>Edit budget</button></div><div className="budget-total">{money(expense,space.currency)}<small> / {money(space.budget,space.currency)}</small></div><div className="progress"><i className={expense>space.budget?"over":""} style={{width:Math.min(100,expense/Math.max(1,space.budget)*100)+"%"}}/></div><p className="budget-hint">{remaining<0?"Over budget by "+money(-remaining,space.currency):money(remaining,space.currency)+" left to spend"}</p><div className="budget-alerts">{[75,90,100].map(n=><span className={expense/Math.max(1,space.budget)*100>=n?"reached":""} key={n}>{n}% {expense/Math.max(1,space.budget)*100>=n?"reached":"checkpoint"}</span>)}</div></article></section><section className="panel"><div className="panel-title"><div><h2>Recent activity</h2><p>Your latest transactions</p></div><button className="link-btn" onClick={()=>setPage("transactions")}>View all ↗</button></div><TxTable items={txs.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,6)} currency={space.currency} onOpen={setSelected} onEdit={openTx} onDelete={id=>updateSpace(s=>({...s,transactions:s.transactions.filter(t=>t.id!==id)}))}/></section></>}
+ {page==="transactions"&&<section className="panel"><div className="toolbar"><div className="filters">{["all","expense","income","transfer","saving","investment","loan"].map(x=><button className={filter===x?"selected":""} onClick={()=>setFilter(x)} key={x}>{x==="all"?"All":labels[x as TxType]}</button>)}</div><div className="toolbar-actions"><input placeholder="Search transactions…" value={search} onChange={e=>setSearch(e.target.value)}/><button className="secondary" onClick={exportCsv}>↓ Export CSV</button></div></div><TxTable items={visible} currency={space.currency} onOpen={setSelected} onEdit={openTx} onDelete={id=>updateSpace(s=>({...s,transactions:s.transactions.filter(t=>t.id!==id)}))}/></section>}
+ {page==="budgets"&&<section className="two-col"><article className="panel"><div className="panel-title"><div><h2>Overall budget</h2><p>Budget alerts never block a transaction.</p></div></div><div className="budget-total">{money(expense,space.currency)}<small> spent of {money(space.budget,space.currency)}</small></div><div className="progress"><i style={{width:Math.min(100,expense/Math.max(1,space.budget)*100)+"%"}}/></div><label className="field">Monthly budget<input id="budget-value" type="number" min="1" defaultValue={space.budget}/></label><button className="primary" onClick={()=>{const v=Number((document.getElementById("budget-value") as HTMLInputElement).value);if(v>0){updateSpace(s=>({...s,budget:v}));notify("Budget saved")}}}>Save budget</button></article><article className="panel"><h2>Category budgets</h2><p className="muted">Category-level budget allocation is the next budget module. For now, category spend is available in the overview and transactions list.</p>{space.categories.map(c=><div className="simple-row" key={c}><span>{c}</span><b>{money(monthTx.filter(t=>t.type==="expense"&&t.category===c).reduce((a,t)=>a+t.amount,0),space.currency)}</b></div>)}</article></section>}
+ {page==="assets"&&<><div className="page-actions"><button className="primary" onClick={()=>setModal("asset")}>＋ Add savings / investment</button></div><section className="metric-grid"><Metric label="Tracked assets" value={money(assetsTotal,space.currency)} detail="Current values entered manually" tone="green"/><Metric label="Savings contributions this month" value={money(saved,space.currency)} detail="From transactions" tone="blue"/><Metric label="Investment contributions this month" value={money(invested,space.currency)} detail="From transactions" tone="violet"/></section><section className="panel"><div className="panel-title"><div><h2>Your savings & investments</h2><p>Manually tracked balances. No bank connection.</p></div></div>{space.assets.length===0?<Empty text="Add a savings account, emergency fund, fixed deposit, mutual fund or other investment."/>:space.assets.map(a=><div className="asset-row" key={a.id}><div className="asset-icon">{a.kind==="Savings"?"◉":"◈"}</div><div className="grow"><b>{a.name}</b><small>{a.kind} · {a.institution||"No institution"} {a.note&&"· "+a.note}</small></div><strong>{money(a.amount,space.currency)}</strong><button className="danger-ghost" onClick={()=>updateSpace(s=>({...s,assets:s.assets.filter(x=>x.id!==a.id)}))}>Remove</button></div>)}</section></>}
+ {page==="loans"&&<><div className="page-actions"><button className="primary" onClick={()=>setModal("debt")}>＋ Record loan / debt</button></div><section className="metric-grid"><Metric label="Outstanding balance" value={money(debtTotal,space.currency)} detail="Loans you are tracking" tone="amber"/><Metric label="Loans given this month" value={money(lent,space.currency)} detail="Recorded loan outflows" tone="blue"/></section><section className="panel"><div className="panel-title"><div><h2>Loans & borrowed money</h2><p>Track who owes whom and what's still outstanding.</p></div></div>{space.debts.length===0?<Empty text="No loans yet. Add money you lent or borrowed."/>:space.debts.map(d=><div className="asset-row" key={d.id}><div className="asset-icon amber">↗</div><div className="grow"><b>{d.name}</b><small>{d.person} · {d.due?"Due "+d.due:"No due date"} {d.note&&"· "+d.note}</small></div><span className="muted">Original {money(d.principal,space.currency)}</span><strong>{money(d.outstanding,space.currency)} left</strong><button className="danger-ghost" onClick={()=>updateSpace(s=>({...s,debts:s.debts.filter(x=>x.id!==d.id)}))}>Remove</button></div>)}</section></>}
+ {page==="bills"&&<><div className="page-actions"><button className="primary" onClick={()=>setModal("bill")}>＋ Add bill / subscription</button></div><section className="panel"><div className="panel-title"><div><h2>Bills & subscriptions</h2><p>Reminders only; no automatic payment is made.</p></div></div>{space.bills.length===0?<Empty text="Add rent, utilities, subscriptions, insurance or recurring bills."/>:space.bills.map(b=><div className="asset-row" key={b.id}><div className="asset-icon">◷</div><div className="grow"><b>{b.name}</b><small>{b.frequency} · Due {b.due}</small></div><strong>{money(b.amount,space.currency)}</strong><button className="secondary" onClick={()=>updateSpace(s=>({...s,bills:s.bills.map(x=>x.id===b.id?{...x,paid:!x.paid}:x)}))}>{b.paid?"Mark unpaid":"Mark paid"}</button><button className="danger-ghost" onClick={()=>updateSpace(s=>({...s,bills:s.bills.filter(x=>x.id!==b.id)}))}>Delete</button></div>)}</section></>}
+ {page==="settings"&&<section className="two-col"><article className="panel"><h2>Workspace settings</h2><p className="muted">Workspace: {space.name} · {space.kind} · {space.currency}</p><label className="field">Workspace name<input id="space-name" defaultValue={space.name}/></label><button className="primary" onClick={()=>{const n=(document.getElementById("space-name") as HTMLInputElement).value.trim();if(n)updateSpace(s=>({...s,name:n}));notify("Workspace updated")}}>Save name</button><hr/><h3>Members (local demo)</h3>{space.members.map(m=><div className="simple-row" key={m}>{m}<span className="muted">{m==="You"?"Owner":"Member"}</span></div>)}<p className="muted">Real email invitations, expiring share links, role enforcement and cross-device sharing require the secure online backend.</p></article><article className="panel"><div className="panel-title"><div><h2>Categories</h2><p>Add categories that match your life.</p></div></div><form className="inline-form" onSubmit={e=>{e.preventDefault();const c=categoryForm.trim();if(c&&!space.categories.some(x=>x.toLowerCase()===c.toLowerCase()))updateSpace(s=>({...s,categories:[...s.categories,c]}));setCategoryForm("");}}><input placeholder="New category" value={categoryForm} onChange={e=>setCategoryForm(e.target.value)}/><button className="primary">Add</button></form><div className="category-chips">{space.categories.map(c=><span key={c}>{c}{!defaults.includes(c)&&<button onClick={()=>updateSpace(s=>({...s,categories:s.categories.filter(x=>x!==c)}))}>×</button>}</span>)}</div><hr/><h3>Data</h3><button className="secondary" onClick={exportCsv}>Export transactions CSV</button><button className="danger-ghost" onClick={()=>{if(confirm("Delete all data in this workspace from this browser?"))updateSpace(s=>({...s,transactions:[],assets:[],debts:[],bills:[]}));}}>Clear this workspace</button></article></section>}
+ <footer>FinNest · Free and open-source · Local demo build</footer></div></main>
+ {selected&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setSelected(null)}}><div className="dialog"><div className="dialog-head"><div><p className="eyebrow">TRANSACTION DETAILS</p><h2>{selected.title}</h2></div><button className="close" onClick={()=>setSelected(null)}>×</button></div><div className="detail-amount">{money(selected.amount,space.currency)}</div>{[["Type",labels[selected.type]],["Category",selected.category],["Date",selected.date],["Paid by",selected.paidBy],["For",selected.forWhom],["Payment method",selected.method],["Notes",selected.note||"—"]].map(([k,v])=><div className="detail-row" key={k}><span>{k}</span><b>{v}</b></div>)}<div className="dialog-actions"><button className="secondary" onClick={()=>setSelected(null)}>Close</button><button className="primary" onClick={()=>{openTx(selected);setSelected(null)}}>Edit transaction</button><button className="danger-ghost" onClick={()=>{updateSpace(s=>({...s,transactions:s.transactions.filter(t=>t.id!==selected.id)}));setSelected(null)}}>Delete</button></div></div></div>}
+ {modal&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setModal(null)}}><div className="dialog"><div className="dialog-head"><div><p className="eyebrow">FINNEST</p><h2>{modal==="tx"?(editing?"Edit transaction":"Add transaction"):modal==="asset"?"Add savings or investment":modal==="debt"?"Record a loan":modal==="bill"?"Add bill or subscription":modal==="space"?"Create workspace":"Profile settings"}</h2></div><button className="close" onClick={()=>setModal(null)}>×</button></div>
+ {modal==="tx"&&<form onSubmit={saveTx}><div className="type-grid">{(Object.keys(labels) as TxType[]).map(t=><button type="button" className={form.type===t?"chosen":""} key={t} onClick={()=>setForm(v=>({...v,type:t,category:t==="income"?"Salary":t==="saving"?"Savings":t==="investment"?"Investment":t==="loan"?"Loans":v.category}))}>{labels[t]}</button>)}</div><label className="field">Description<input required value={form.title} onChange={e=>setForm(v=>({...v,title:e.target.value}))} placeholder="What was this for?"/></label><div className="form-grid"><label className="field">Amount<input required type="number" min="0.01" step="0.01" value={form.amount} onChange={e=>setForm(v=>({...v,amount:e.target.value}))}/></label><label className="field">Category<select value={form.category} onChange={e=>setForm(v=>({...v,category:e.target.value}))}>{space.categories.map(c=><option key={c}>{c}</option>)}</select></label><label className="field">Date<input type="date" required value={form.date} onChange={e=>setForm(v=>({...v,date:e.target.value}))}/></label><label className="field">Payment method<select value={form.method} onChange={e=>setForm(v=>({...v,method:e.target.value}))}>{["Cash","UPI","Debit card","Credit card","Bank transfer","Cheque","Other"].map(x=><option key={x}>{x}</option>)}</select></label><label className="field">Paid by<input value={form.paidBy} onChange={e=>setForm(v=>({...v,paidBy:e.target.value}))}/></label><label className="field">For / member<input value={form.forWhom} onChange={e=>setForm(v=>({...v,forWhom:e.target.value}))}/></label></div><label className="field">Notes<textarea rows={3} value={form.note} onChange={e=>setForm(v=>({...v,note:e.target.value}))}/></label><div className="dialog-actions"><button type="button" className="secondary" onClick={()=>setModal(null)}>Cancel</button><button className="primary">Save transaction</button></div></form>}
+ {modal==="asset"&&<form onSubmit={addAsset}><label className="field">Name<input required value={assetForm.name} onChange={e=>setAssetForm(v=>({...v,name:e.target.value}))} placeholder="Emergency fund, SIP, FD…"/></label><div className="form-grid"><label className="field">Type<select value={assetForm.kind} onChange={e=>setAssetForm(v=>({...v,kind:e.target.value as "Savings"|"Investment"}))}><option>Savings</option><option>Investment</option></select></label><label className="field">Current value<input required type="number" min="0.01" value={assetForm.amount} onChange={e=>setAssetForm(v=>({...v,amount:e.target.value}))}/></label></div><label className="field">Bank / institution<input value={assetForm.institution} onChange={e=>setAssetForm(v=>({...v,institution:e.target.value}))}/></label><label className="field">Notes<input value={assetForm.note} onChange={e=>setAssetForm(v=>({...v,note:e.target.value}))}/></label><div className="dialog-actions"><button type="button" className="secondary" onClick={()=>setModal(null)}>Cancel</button><button className="primary">Save asset</button></div></form>}
+ {modal==="debt"&&<form onSubmit={addDebt}><label className="field">Loan / debt name<input required value={debtForm.name} onChange={e=>setDebtForm(v=>({...v,name:e.target.value}))}/></label><label className="field">Person / lender / borrower<input value={debtForm.person} onChange={e=>setDebtForm(v=>({...v,person:e.target.value}))}/></label><div className="form-grid"><label className="field">Original amount<input required type="number" min="0.01" value={debtForm.principal} onChange={e=>setDebtForm(v=>({...v,principal:e.target.value}))}/></label><label className="field">Outstanding amount<input required type="number" min="0" value={debtForm.outstanding} onChange={e=>setDebtForm(v=>({...v,outstanding:e.target.value}))}/></label></div><label className="field">Due date<input type="date" value={debtForm.due} onChange={e=>setDebtForm(v=>({...v,due:e.target.value}))}/></label><label className="field">Notes<input value={debtForm.note} onChange={e=>setDebtForm(v=>({...v,note:e.target.value}))}/></label><div className="dialog-actions"><button type="button" className="secondary" onClick={()=>setModal(null)}>Cancel</button><button className="primary">Save loan</button></div></form>}
+ {modal==="bill"&&<form onSubmit={addBill}><label className="field">Bill / subscription<input required value={billForm.name} onChange={e=>setBillForm(v=>({...v,name:e.target.value}))}/></label><div className="form-grid"><label className="field">Amount<input required type="number" min="0.01" value={billForm.amount} onChange={e=>setBillForm(v=>({...v,amount:e.target.value}))}/></label><label className="field">Due date<input type="date" value={billForm.due} onChange={e=>setBillForm(v=>({...v,due:e.target.value}))}/></label></div><label className="field">Frequency<select value={billForm.frequency} onChange={e=>setBillForm(v=>({...v,frequency:e.target.value}))}>{["One time","Weekly","Monthly","Quarterly","Yearly"].map(x=><option key={x}>{x}</option>)}</select></label><div className="dialog-actions"><button type="button" className="secondary" onClick={()=>setModal(null)}>Cancel</button><button className="primary">Save reminder</button></div></form>}
+ {modal==="space"&&<form onSubmit={addSpace}><label className="field">Workspace name<input required value={spaceForm.name} onChange={e=>setSpaceForm(v=>({...v,name:e.target.value}))} placeholder="e.g. Warule Family"/></label><label className="field">Workspace type<select value={spaceForm.kind} onChange={e=>setSpaceForm(v=>({...v,kind:e.target.value as "Personal"|"Family"}))}><option>Family</option><option>Personal</option></select></label><p className="muted">This creates an independent workspace on this device. It does not invite other people or sync online.</p><div className="dialog-actions"><button type="button" className="secondary" onClick={()=>setModal(null)}>Cancel</button><button className="primary">Create workspace</button></div></form>}
+ {modal==="profile"&&<form onSubmit={e=>{e.preventDefault();setStore(v=>({...v,profile:profileForm}));setModal(null)}}><label className="field">Name<input required value={profileForm.name} onChange={e=>setProfileForm(v=>({...v,name:e.target.value}))}/></label><label className="field">Email<input required type="email" value={profileForm.email} onChange={e=>setProfileForm(v=>({...v,email:e.target.value}))}/></label><p className="muted">This is a local display profile, not a verified account.</p><div className="dialog-actions"><button type="button" className="secondary" onClick={()=>setModal(null)}>Cancel</button><button className="primary">Save profile</button></div></form>}
+ </div></div>}
+ {toast&&<div className="toast">{toast}</div>}
+ </div>;
 }
-
-function loadData(workspace: Workspace): StoredData {
-  try {
-    const raw = localStorage.getItem(`${STORAGE_PREFIX}-${workspace}`);
-    if (raw) return JSON.parse(raw) as StoredData;
-  } catch { /* Recover with a fresh demo workspace if local data is invalid. */ }
-  return starterData(workspace);
-}
-
-export default function App() {
-  const [workspace, setWorkspace] = useState<Workspace>("Personal");
-  const [data, setData] = useState<StoredData>(() => loadData("Personal"));
-  const [page, setPage] = useState<"overview" | "transactions" | "budgets">("overview");
-  const [showForm, setShowForm] = useState(false);
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<"all" | Kind>("all");
-  const [form, setForm] = useState({ title: "", category: "Food", amount: "", kind: "expense" as Kind, date: today, paidBy: "Me", note: "" });
-  const [budgetInput, setBudgetInput] = useState(String(data.budget));
-  const [toast, setToast] = useState("");
-
-  useEffect(() => {
-    localStorage.setItem(`${STORAGE_PREFIX}-${workspace}`, JSON.stringify(data));
-  }, [data, workspace]);
-
-  const monthTransactions = useMemo(() => {
-    const month = today.slice(0, 7);
-    return data.transactions.filter((t) => t.date.slice(0, 7) === month);
-  }, [data.transactions]);
-  const income = monthTransactions.filter((t) => t.kind === "income").reduce((s, t) => s + t.amount, 0);
-  const expenses = monthTransactions.filter((t) => t.kind === "expense").reduce((s, t) => s + t.amount, 0);
-  const remaining = data.budget - expenses;
-  const used = data.budget > 0 ? Math.min(100, Math.round((expenses / data.budget) * 100)) : 0;
-  const categoryTotals = categories.filter((c) => c !== "Salary").map((category) => ({
-    category,
-    total: monthTransactions.filter((t) => t.kind === "expense" && t.category === category).reduce((s, t) => s + t.amount, 0),
-  })).filter((x) => x.total > 0).sort((a, b) => b.total - a.total);
-  const maxCategory = Math.max(1, ...categoryTotals.map((x) => x.total));
-  const visibleTransactions = data.transactions
-    .filter((t) => filter === "all" || t.kind === filter)
-    .filter((t) => `${t.title} ${t.category} ${t.paidBy}`.toLowerCase().includes(query.toLowerCase()))
-    .sort((a, b) => b.date.localeCompare(a.date));
-
-  function switchWorkspace(next: Workspace) {
-    setWorkspace(next);
-    const nextData = loadData(next);
-    setData(nextData);
-    setBudgetInput(String(nextData.budget));
-    setPage("overview");
-  }
-
-  function addTransaction(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const amount = Number(form.amount);
-    if (!form.title.trim() || !Number.isFinite(amount) || amount <= 0) return;
-    const transaction: Transaction = {
-      ...form,
-      id: crypto.randomUUID(),
-      title: form.title.trim(),
-      amount,
-    };
-    setData((current) => ({ ...current, transactions: [transaction, ...current.transactions] }));
-    setForm({ title: "", category: "Food", amount: "", kind: "expense", date: today, paidBy: "Me", note: "" });
-    setShowForm(false);
-    setToast("Transaction added");
-    window.setTimeout(() => setToast(""), 2200);
-  }
-
-  function deleteTransaction(id: string) {
-    setData((current) => ({ ...current, transactions: current.transactions.filter((t) => t.id !== id) }));
-  }
-
-  function saveBudget(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const value = Number(budgetInput);
-    if (Number.isFinite(value) && value > 0) {
-      setData((current) => ({ ...current, budget: value }));
-      setToast("Budget updated");
-      window.setTimeout(() => setToast(""), 2200);
-    }
-  }
-
-  function exportCsv() {
-    const rows = [["Date", "Description", "Type", "Category", "Amount", "Currency", "Paid by", "Note"],
-      ...data.transactions.map((t) => [t.date, t.title, t.kind, t.category, String(t.amount), data.currency, t.paidBy, t.note])];
-    const csv = rows.map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(",")).join("\n");
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${workspace.toLowerCase()}-transactions.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
-  }
-
-  const nav = [
-    { id: "overview" as const, label: "Overview", icon: "◫" },
-    { id: "transactions" as const, label: "Transactions", icon: "↕" },
-    { id: "budgets" as const, label: "Budgets", icon: "◎" },
-  ];
-
-  return (
-    <div className="app">
-      <aside className="sidebar">
-        <a className="brand" href="#"><span className="brand-symbol">f</span><span>fin<span className="brand-muted">nest</span></span></a>
-        <div className="workspace-label">WORKSPACE</div>
-        <button className={`workspace-switch ${workspace === "Personal" ? "selected" : ""}`} onClick={() => switchWorkspace("Personal")}><span className="workspace-icon personal">◉</span><span><b>Personal</b><small>Just for you</small></span><span className="switch-check">{workspace === "Personal" ? "✓" : ""}</span></button>
-        <button className={`workspace-switch ${workspace === "Family" ? "selected" : ""}`} onClick={() => switchWorkspace("Family")}><span className="workspace-icon family">⌂</span><span><b>Family</b><small>Shared space</small></span><span className="switch-check">{workspace === "Family" ? "✓" : ""}</span></button>
-        <div className="side-divider" />
-        <div className="workspace-label">YOUR MONEY</div>
-        <nav className="nav-list">
-          {nav.map((item) => <button key={item.id} className={`nav-item ${page === item.id ? "active" : ""}`} onClick={() => setPage(item.id)}><span>{item.icon}</span>{item.label}</button>)}
-        </nav>
-        <div className="sidebar-bottom">
-          <div className="privacy-note"><span>✦</span><div><b>Your data stays here</b><small>This prototype saves to this browser only.</small></div></div>
-          <div className="profile"><div className="avatar">A</div><div><b>Apurv</b><small>Prototype account</small></div><span className="profile-dots">•••</span></div>
-        </div>
-      </aside>
-
-      <main className="main">
-        <header className="topbar">
-          <div className="mobile-brand"><span className="brand-symbol">f</span> finnest</div>
-          <div className="breadcrumb">Workspace <span>/</span> <b>{workspace}</b></div>
-          <div className="top-actions">
-            <span className="local-pill"><i /> Local demo</span>
-            <span className="currency-label">INR ₹</span>
-            <button className="primary-btn top-add" onClick={() => setShowForm(true)}>＋ <span>Add transaction</span></button>
-          </div>
-        </header>
-
-        <div className="content">
-          <div className="prototype-banner"><span>ⓘ</span><div><b>Interactive prototype</b> — Sample data is stored locally in this browser. No account, cloud sync or real financial security yet.</div></div>
-          <section className="page-heading">
-            <div><div className="eyebrow">{workspace === "Personal" ? "YOUR FINANCIAL OVERVIEW" : "YOUR HOUSEHOLD OVERVIEW"}</div><h1>{page === "overview" ? "Good to see you, Apurv." : page === "transactions" ? "Transactions" : "Your budgets"}</h1><p>{page === "overview" ? "Here’s what’s happening with your money this month." : page === "transactions" ? "Every rupee, accounted for." : "Plan ahead without losing sight of today."}</p></div>
-            <div className="date-chip">◷ &nbsp; {new Date().toLocaleDateString("en-IN", { month: "long", year: "numeric" })}</div>
-          </section>
-
-          {page === "overview" && <>
-            <section className="stat-grid">
-              <article className="stat-card balance-card"><div className="stat-top"><span>Total cash flow</span><span className="stat-icon">↗</span></div><div className="stat-value">{money(income - expenses, data.currency)}</div><div className="stat-foot"><span className="positive">↑ {money(income, data.currency)}</span> income <span className="muted-dot">·</span> <span className="negative">{money(expenses, data.currency)}</span> spent</div><div className="balance-spark"><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/></div></article>
-              <article className="stat-card"><div className="stat-top"><span>Income this month</span><span className="stat-icon green">↙</span></div><div className="stat-value">{money(income, data.currency)}</div><div className="stat-foot"><span className="positive">●</span> Money coming in</div></article>
-              <article className="stat-card"><div className="stat-top"><span>Expenses this month</span><span className="stat-icon orange">↗</span></div><div className="stat-value">{money(expenses, data.currency)}</div><div className="stat-foot"><span className="negative">●</span> Money going out</div></article>
-              <article className="stat-card"><div className="stat-top"><span>Budget remaining</span><span className="stat-icon purple">◎</span></div><div className="stat-value">{money(remaining, data.currency)}</div><div className="stat-foot">{used}% of monthly budget used</div><div className="mini-progress"><i style={{ width: `${used}%` }} /></div></article>
-            </section>
-            <section className="dashboard-grid">
-              <article className="panel spending-panel"><div className="panel-heading"><div><h2>Spending by category</h2><p>Where your money went this month</p></div><button className="text-button" onClick={() => setPage("transactions")}>See all ↗</button></div>
-                {categoryTotals.length ? <div className="category-list">{categoryTotals.slice(0, 6).map((item) => <div className="category-row" key={item.category}><div className="category-name"><span className={`category-dot dot-${item.category.toLowerCase()}`} />{item.category}</div><div className="category-track"><i style={{ width: `${Math.max(4, item.total / maxCategory * 100)}%` }} /></div><b>{money(item.total, data.currency)}</b></div>)}</div> : <div className="empty-state">No expenses yet. Add a transaction to see your spending.</div>}
-              </article>
-              <article className="panel budget-panel"><div className="panel-heading"><div><h2>Monthly budget</h2><p>Your spending limit</p></div><button className="icon-button" onClick={() => setPage("budgets")}>•••</button></div><div className="budget-number">{money(expenses, data.currency)}<span> / {money(data.budget, data.currency)}</span></div><div className="large-progress"><i style={{ width: `${used}%` }} /></div><div className="budget-legend"><span><i className="legend-used" /> Spent</span><span><i className="legend-left" /> Remaining</span></div><div className={`budget-message ${used >= 100 ? "over" : used >= 75 ? "warn" : ""}`}>{used >= 100 ? "You’ve crossed your budget." : used >= 75 ? "You’re getting close to your budget." : "You’re doing well. Keep it up!"}</div></article>
-            </section>
-            <section className="panel recent-panel"><div className="panel-heading"><div><h2>Recent transactions</h2><p>Your latest money movements</p></div><button className="text-button" onClick={() => setPage("transactions")}>View all transactions ↗</button></div><TransactionTable transactions={data.transactions.slice().sort((a,b) => b.date.localeCompare(a.date)).slice(0,5)} currency={data.currency} onDelete={deleteTransaction}/></section>
-          </>}
-
-          {page === "transactions" && <section className="panel transactions-page"><div className="list-toolbar"><div className="filter-tabs"><button className={filter === "all" ? "chosen" : ""} onClick={() => setFilter("all")}>All</button><button className={filter === "expense" ? "chosen" : ""} onClick={() => setFilter("expense")}>Expenses</button><button className={filter === "income" ? "chosen" : ""} onClick={() => setFilter("income")}>Income</button></div><div className="toolbar-right"><input className="search-input" placeholder="⌕  Search transactions" value={query} onChange={(e) => setQuery(e.target.value)}/><button className="secondary-btn" onClick={exportCsv}>↓ Export CSV</button></div></div><TransactionTable transactions={visibleTransactions} currency={data.currency} onDelete={deleteTransaction}/></section>}
-
-          {page === "budgets" && <section className="budget-layout"><article className="panel budget-editor"><div className="panel-heading"><div><h2>Monthly spending limit</h2><p>Set a limit for {workspace.toLowerCase()} spending.</p></div><span className="stat-icon purple">◎</span></div><div className="budget-number large">{money(expenses, data.currency)}<span> spent this month</span></div><div className="large-progress"><i style={{ width: `${used}%` }}/></div><div className="budget-legend"><span>{used}% used</span><span>{money(Math.max(0, remaining), data.currency)} remaining</span></div><form className="budget-form" onSubmit={saveBudget}><label>Monthly budget amount</label><div className="budget-input-row"><input type="number" min="1" step="1" value={budgetInput} onChange={(e) => setBudgetInput(e.target.value)} required/><button className="primary-btn">Save budget</button></div></form></article><article className="panel budget-tips"><h2>Budget checkpoints</h2><p>We’ll use these checkpoints to help you stay aware of your spending.</p>{[75,90,100].map((n) => <div className="checkpoint" key={n}><span className={n === 100 ? "checkpoint-red" : ""}>{n}%</span><div><b>{n === 100 ? "Budget reached" : `${n}% of budget used`}</b><small>{money(data.budget * n / 100, data.currency)}</small></div><span className="checkpoint-status">{used >= n ? "Reached" : "Upcoming"}</span></div>)}</article></section>}
-          <footer className="footer"><span>Made for clearer money decisions.</span><span>FinNest prototype · Your browser, your data.</span></footer>
-        </div>
-      </main>
-
-      {showForm && <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setShowForm(false); }}><form className="transaction-modal" onSubmit={addTransaction}><div className="modal-heading"><div><div className="eyebrow">NEW MONEY MOVEMENT</div><h2>Add transaction</h2></div><button type="button" className="close-btn" onClick={() => setShowForm(false)}>×</button></div><div className="kind-toggle"><button type="button" className={form.kind === "expense" ? "active expense-active" : ""} onClick={() => setForm((f) => ({ ...f, kind: "expense" }))}>↗ Expense</button><button type="button" className={form.kind === "income" ? "active income-active" : ""} onClick={() => setForm((f) => ({ ...f, kind: "income" }))}>↙ Income</button></div><label>Description<input autoFocus placeholder="e.g. Groceries, salary..." value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} required/></label><div className="form-two"><label>Amount ({data.currency})<input type="number" min="0.01" step="0.01" placeholder="0.00" value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))} required/></label><label>Category<select value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}>{categories.map((c) => <option key={c}>{c}</option>)}</select></label></div><div className="form-two"><label>Date<input type="date" value={form.date} onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))} required/></label><label>{workspace === "Family" ? "Paid by" : "Person"}<input value={form.paidBy} onChange={(e) => setForm((f) => ({ ...f, paidBy: e.target.value }))} required/></label></div><label>Note (optional)<textarea rows={2} placeholder="Add a note..." value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))}/></label><div className="modal-actions"><button type="button" className="secondary-btn" onClick={() => setShowForm(false)}>Cancel</button><button className="primary-btn">Save transaction</button></div></form></div>}
-      {toast && <div className="toast">✓ &nbsp; {toast}</div>}
-    </div>
-  );
-}
-
-function TransactionTable({ transactions, currency, onDelete }: { transactions: Transaction[]; currency: string; onDelete: (id: string) => void }) {
-  if (!transactions.length) return <div className="empty-state">No transactions found. Add one to get started.</div>;
-  return <div className="table-wrap"><table><thead><tr><th>TRANSACTION</th><th>CATEGORY</th><th>DATE</th><th>PAID BY</th><th className="amount-cell">AMOUNT</th><th/></tr></thead><tbody>{transactions.map((t) => <tr key={t.id}><td><div className="transaction-title"><span className={`transaction-icon ${t.kind}`}>{t.kind === "income" ? "↙" : "↗"}</span><span><b>{t.title}</b><small>{t.note || (t.kind === "income" ? "Money received" : "Payment")}</small></span></div></td><td><span className="category-tag">{t.category}</span></td><td>{new Date(`${t.date}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</td><td>{t.paidBy}</td><td className={`amount-cell ${t.kind === "income" ? "income-text" : ""}`}>{t.kind === "income" ? "+" : "−"}{money(t.amount, currency)}</td><td><button className="delete-btn" title="Delete transaction" onClick={() => onDelete(t.id)}>×</button></td></tr>)}</tbody></table></div>;
-}
+function Metric({label,value,detail,tone}:{label:string;value:string;detail:string;tone:string}){return <article className="metric"><div className="metric-top"><span>{label}</span><i className={tone}/></div><strong>{value}</strong><small>{detail}</small></article>}
+function Empty({text}:{text:string}){return <div className="empty">{text}</div>}
+function TxTable({items,currency,onOpen,onEdit,onDelete}:{items:Tx[];currency:string;onOpen:(t:Tx)=>void;onEdit:(t:Tx)=>void;onDelete:(id:string)=>void}){if(!items.length)return <Empty text="No transactions found. Add one to get started."/>;return <div className="table-scroll"><table><thead><tr><th>TRANSACTION</th><th>TYPE / CATEGORY</th><th>DATE</th><th>PAID BY</th><th className="right">AMOUNT</th><th/></tr></thead><tbody>{items.map(t=><tr key={t.id}><td><button className="transaction-link" onClick={()=>onOpen(t)}><b>{t.title}</b><small>{t.note||"View transaction details"}</small></button></td><td><span className="tag">{labels[t.type]}</span><small className="cell-sub">{t.category}</small></td><td>{t.date}</td><td>{t.paidBy}</td><td className={"right amount "+(t.type==="income"?"positive":"")}>{t.type==="income"?"+":"−"}{money(t.amount,currency)}</td><td><details className="actions-menu"><summary aria-label="Transaction actions">•••</summary><div><button onClick={()=>onOpen(t)}>View details</button><button onClick={()=>onEdit(t)}>Edit</button><button className="danger-text" onClick={()=>onDelete(t.id)}>Delete</button></div></details></td></tr>)}</tbody></table></div>}

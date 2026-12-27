@@ -71,6 +71,12 @@ class InviteAccept(BaseModel):
 def health_check():
     return {"status":"ok","service":"finnest-api"}
 
+
+@app.get("/api/v1/meta")
+def api_metadata():
+    """Return public API metadata for diagnostics and client compatibility."""
+    return {"version": app.version, "service": "finnest-api"}
+
 @app.get("/ready")
 def readiness_check():
     try:

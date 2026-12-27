@@ -34,7 +34,7 @@ def current_user(credentials: HTTPAuthorizationCredentials | None = Depends(bear
     try:
         key = _jwks.get_signing_key_from_jwt(credentials.credentials)
         claims = jwt.decode(credentials.credentials, key.key, algorithms=["EdDSA"],
-                            issuer=settings.neon_auth_base_url, options={"verify_aud": False})
+                            issuer=__import__("urllib.parse", fromlist=["urlparse"]).urlparse(settings.neon_auth_base_url).scheme + "://" + __import__("urllib.parse", fromlist=["urlparse"]).urlparse(settings.neon_auth_base_url).netloc, options={"verify_aud": False})
         if not claims.get("sub"):
             raise ValueError("Missing subject")
         return {"id": str(claims["sub"]), "email": str(claims.get("email") or "").lower(),

@@ -1,6 +1,7 @@
 """Normalized finance APIs and portable workspace backup/restore."""
 from __future__ import annotations
 from datetime import date
+import json
 from decimal import Decimal
 from typing import Any, Callable
 from uuid import UUID
@@ -137,7 +138,8 @@ def build_finance_router(db: Callable, current_user: Callable, require_member: C
             budgets=conn.execute("SELECT * FROM finnest_budgets WHERE workspace_id=%s",(workspace_id,)).fetchall()
             bills=conn.execute("SELECT * FROM finnest_bills WHERE workspace_id=%s",(workspace_id,)).fetchall()
             state=conn.execute("SELECT version,payload FROM finnest_workspace_state WHERE workspace_id=%s",(workspace_id,)).fetchone()
-            snapshot={"workspace":workspace,"transactions":transactions,"budgets":budgets,"bills":bills,"state":state}
+            snapshot={"format_version":1,"workspace":workspace,"transactions":transactions,"budgets":budgets,"bills":bills,"state":state}
+            snapshot=json.loads(json.dumps(snapshot, default=str))
             saved=conn.execute("INSERT INTO finnest_backups(workspace_id,created_by,snapshot,label) VALUES(%s,%s,%s,%s) RETURNING id,created_at,label,format_version",(workspace_id,user["id"],Jsonb(snapshot),label)).fetchone()
         return {"backup":saved,"contents":{"transactions":len(transactions),"budgets":len(budgets),"bills":len(bills)}}
 
@@ -147,6 +149,14 @@ def build_finance_router(db: Callable, current_user: Callable, require_member: C
             require_owner(conn,workspace_id,user["id"])
             rows=conn.execute("SELECT id,label,format_version,created_at FROM finnest_backups WHERE workspace_id=%s ORDER BY created_at DESC",(workspace_id,)).fetchall()
         return {"items":rows}
+
+    @router.get("/backups/{backup_id}/download")
+    def download_backup(workspace_id: UUID, backup_id: UUID, user=Depends(current_user)):
+        with db() as conn:
+            require_owner(conn,workspace_id,user["id"])
+            row=conn.execute("SELECT snapshot FROM finnest_backups WHERE id=%s AND workspace_id=%s",(backup_id,workspace_id)).fetchone()
+            if not row: raise HTTPException(404,"Backup not found")
+        return {"format":"finnest-workspace-backup","format_version":1,"snapshot":row["snapshot"]}
 
     @router.get("/backups/{backup_id}/preview")
     def preview_backup(workspace_id: UUID, backup_id: UUID, user=Depends(current_user)):

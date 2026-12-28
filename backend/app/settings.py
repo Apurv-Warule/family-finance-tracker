@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     neon_auth_base_url: str = ""
     neon_auth_jwks_url: str = ""
     api_prefix: str = "/api/v1"
-    cors_origins: list[str] = ["http://localhost:5173"]
+    cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
 
     model_config = SettingsConfigDict(
         env_file=".env",

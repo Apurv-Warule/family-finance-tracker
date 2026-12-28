@@ -58,6 +58,7 @@ class WorkspaceCreate(BaseModel):
     name: str = Field(min_length=1,max_length=100)
     kind: str = Field(pattern="^(Personal|Family)$")
     currency: str = Field(default="INR",pattern="^[A-Z]{3}$")
+    allow_duplicate_personal: bool = False
 class WorkspaceState(BaseModel):
     expected_version: int = Field(ge=0)
     payload: dict[str,Any]
@@ -105,7 +106,7 @@ def create_workspace(body:WorkspaceCreate,user=Depends(current_user)):
     name=body.name.strip()
     if not name: raise HTTPException(status_code=422,detail="Workspace name is required")
     with db() as conn:
-        if body.kind=="Personal":
+        if body.kind=="Personal" and not body.allow_duplicate_personal:
             existing=conn.execute("""SELECT w.id,w.name,w.kind,w.currency,m.role
                 FROM finnest_workspaces w JOIN finnest_memberships m ON m.workspace_id=w.id
                 WHERE w.owner_user_id=%s AND w.kind='Personal' AND m.user_id=%s LIMIT 1""",

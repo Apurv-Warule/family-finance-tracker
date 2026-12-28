@@ -28,7 +28,7 @@ A free, open-source finance tracker for personal and family workspaces.
 - **API:** FastAPI on Render. Verifies short-lived EdDSA JWTs against the Neon Auth JWKS before accessing finance workspaces.
 - **Database:** Neon PostgreSQL. Workspace, membership, invitation and versioned JSONB workspace-state tables.
 - **Authorization:** API checks authenticated membership for every workspace read/write; owner-only checks protect member and invitation management.
-- **Local cache:** Browser localStorage is partitioned by authenticated user ID. The server remains the shared workspace source.
+- **Local cache:** Browser localStorage is partitioned by authenticated user ID. If a save fails while offline, the cached workspace remains available in the open app and is retried after connectivity returns. The Python desktop/local edition keeps its own durable JSON copy on the computer and syncs that same cloud workspace when reconnected.
 
 ## Important limitations
 
@@ -36,7 +36,7 @@ This is the first authenticated online milestone, not yet a fully audited financ
 
 - Family invitation links are tied to the entered email and can be shared manually; automatic invitation email delivery is not configured.
 - The managed shared email sender is suitable for development/testing, not recommended as the final production email provider. Configure a dedicated SMTP provider before broad release.
-- Workspace sync currently saves versioned workspace snapshots. Concurrent edits are detected by version mismatch, but there is not yet a full merge UI or durable offline operation queue.
+- Workspace sync currently saves versioned workspace snapshots. Concurrent edits are detected by version mismatch and resolved by choosing the local or cloud snapshot; there is no automatic record-by-record merge. The browser edition retries failed saves while open; the Python local edition is the offline-first copy and persists data to disk.
 - No independent security audit, automated cross-tenant penetration suite, audit log, tested automated backup/restore, or disaster-recovery exercise has been completed.
 - No IndexedDB offline sync, recurring transaction engine, multi-currency rate snapshots, PDF export, or bank integration.
 - Savings/investment balances and loan balances are manually maintained. FinNest does not connect to financial institutions or provide investment advice.
